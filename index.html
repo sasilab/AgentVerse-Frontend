@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#075e54" />
+  <title>AgentVerse</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="title">
+      <span class="avatar">AV</span>
+      <div>
+        <strong>AgentVerse</strong>
+        <small id="status">connecting…</small>
+      </div>
+    </div>
+    <button id="settings-btn" type="button" aria-label="Settings">⚙</button>
+  </header>
+
+  <main id="chat" class="chat" aria-live="polite"></main>
+
+  <form id="composer" class="composer" autocomplete="off">
+    <input id="msg" type="text" placeholder="Type a city…" aria-label="City" />
+    <button type="submit" aria-label="Send">➤</button>
+  </form>
+
+  <dialog id="settings">
+    <form method="dialog" class="settings-form">
+      <h2>Settings</h2>
+      <label>Backend URL
+        <input id="set-backend" type="url" placeholder="http://localhost:8000" required />
+      </label>
+      <label>Preferred city <small>(blank = auto-detect)</small>
+        <input id="set-city" type="text" placeholder="auto" />
+      </label>
+      <label>Polling interval (minutes)
+        <input id="set-poll" type="number" min="5" max="180" step="5" />
+      </label>
+      <label class="toggle">
+        <input id="set-notif" type="checkbox" /> Notify when AQI is unhealthy
+      </label>
+      <div class="settings-buttons">
+        <button value="cancel">Cancel</button>
+        <button id="save-btn" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="settings.js"></script>
+  <script src="notifications.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
