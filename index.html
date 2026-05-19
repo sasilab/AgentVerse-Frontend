@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#075e54" />
   <title>AgentVerse</title>
   <link rel="manifest" href="manifest.json" />
@@ -11,46 +11,210 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="app-header">
-    <div class="title">
-      <span class="avatar">AV</span>
-      <div>
-        <strong>AgentVerse</strong>
-        <small id="status">connecting…</small>
+  <!-- App shell -->
+  <div id="app">
+    <!-- Header (WhatsApp-style) -->
+    <header class="chat-header">
+      <div class="header-left">
+        <div class="avatar" aria-hidden="true">💨</div>
+        <div class="header-text">
+          <div class="header-title">AgentVerse</div>
+          <div class="header-subtitle" id="header-subtitle">weather + air quality buddy</div>
+        </div>
+      </div>
+      <div class="header-right">
+        <button id="aqi-pill" class="weather-pill" title="Current conditions" aria-label="Current conditions">…</button>
+        <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.36.36.59.86.6 1.4Z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Chat area -->
+    <main id="chat" class="chat" aria-live="polite"></main>
+
+    <!-- Typing indicator -->
+    <div id="typing" class="typing hidden" aria-hidden="true">
+      <div class="bubble bot typing-bubble">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
       </div>
     </div>
-    <button id="settings-btn" type="button" aria-label="Settings">⚙</button>
-  </header>
 
-  <main id="chat" class="chat" aria-live="polite"></main>
+    <!-- Input -->
+    <footer class="composer">
+      <input id="composer-input" type="text"
+             placeholder="Message AgentVerse — type a city or say hi…"
+             autocomplete="off" aria-label="Message" />
+      <button id="send-btn" class="send-btn" aria-label="Send">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/>
+        </svg>
+      </button>
+    </footer>
+  </div>
 
-  <form id="composer" class="composer" autocomplete="off">
-    <input id="msg" type="text" placeholder="Type a city…" aria-label="City" />
-    <button type="submit" aria-label="Send">➤</button>
-  </form>
-
-  <dialog id="settings">
-    <form method="dialog" class="settings-form">
+  <!-- Settings panel (slides from right) -->
+  <aside id="settings-panel" class="settings-panel" aria-hidden="true">
+    <div class="settings-header">
+      <button id="settings-close" class="icon-btn" aria-label="Close settings">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="19" y1="12" x2="5" y2="12"/>
+          <polyline points="12 19 5 12 12 5"/>
+        </svg>
+      </button>
       <h2>Settings</h2>
-      <label>Backend URL
-        <input id="set-backend" type="url" placeholder="http://localhost:8000" required />
-      </label>
-      <label>Preferred city <small>(blank = auto-detect)</small>
-        <input id="set-city" type="text" placeholder="auto" />
-      </label>
-      <label>Polling interval (minutes)
-        <input id="set-poll" type="number" min="5" max="180" step="5" />
-      </label>
-      <label class="toggle">
-        <input id="set-notif" type="checkbox" /> Notify when AQI is unhealthy
-      </label>
-      <div class="settings-buttons">
-        <button value="cancel">Cancel</button>
-        <button id="save-btn" value="save">Save</button>
-      </div>
-    </form>
-  </dialog>
+    </div>
 
+    <div class="settings-body">
+      <!-- LLM Provider -->
+      <section class="settings-section">
+        <h3>🧠 LLM Provider</h3>
+        <label class="field">
+          <span>Provider</span>
+          <select id="set-provider">
+            <option value="groq">Groq (free)</option>
+            <option value="gemini">Gemini (free tier)</option>
+            <option value="openai">OpenAI</option>
+            <option value="claude">Claude</option>
+            <option value="ollama">Ollama (local)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Model <small>(pick a suggestion or type your own)</small></span>
+          <input id="set-model" type="text" list="model-suggestions"
+                 placeholder="e.g. llama-3.3-70b-versatile" autocomplete="off" />
+          <datalist id="model-suggestions"></datalist>
+        </label>
+        <label class="field">
+          <span>API key</span>
+          <div class="password-row">
+            <input id="set-apikey" type="password" placeholder="gsk-… / sk-… / …" autocomplete="off" />
+            <button id="toggle-apikey" type="button" class="link-btn">show</button>
+          </div>
+          <div class="api-key-help">
+            <div>🆓 <strong>Free option:</strong> get a Groq key at
+              <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com</a>.</div>
+            <div>🏠 <strong>Local option:</strong> install
+              <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a>,
+              pick Ollama above, no key needed.</div>
+          </div>
+          <p class="privacy-note api-key-warning">⚠️ Your key is stored locally in plain text (<code>data/user_preferences.json</code>). Don't share your project folder publicly.</p>
+        </label>
+        <label class="field" id="baseurl-field">
+          <span>Base URL <small>(local models)</small></span>
+          <input id="set-baseurl" type="text" placeholder="http://localhost:11434" />
+        </label>
+        <div id="test-conn-result" class="inline-status" aria-live="polite"></div>
+      </section>
+
+      <!-- Personality -->
+      <section class="settings-section">
+        <h3>🎭 Personality</h3>
+        <div class="personality-grid" id="personality-grid">
+          <!-- injected by settings.js -->
+        </div>
+      </section>
+
+      <!-- Language -->
+      <section class="settings-section">
+        <h3>🗣️ Language</h3>
+        <div class="radio-row" id="language-row">
+          <label><input type="radio" name="language" value="English"/> English</label>
+          <label><input type="radio" name="language" value="Tamil"/> Tamil</label>
+          <label><input type="radio" name="language" value="Tanglish"/> Tanglish</label>
+          <label><input type="radio" name="language" value="Mixed"/> Mixed</label>
+        </div>
+      </section>
+
+      <!-- Location -->
+      <section class="settings-section">
+        <h3>📍 Location</h3>
+        <button id="detect-loc-btn" class="primary-btn">Detect My Location</button>
+        <label class="field">
+          <span>Or enter city manually</span>
+          <div class="row">
+            <input id="set-city" type="text" placeholder="e.g. Coburg" />
+            <button id="city-save-btn" class="link-btn">Save</button>
+          </div>
+        </label>
+        <div id="loc-status" class="inline-status" aria-live="polite"></div>
+        <p class="privacy-note">📍 Your location is saved locally on this machine. It's only sent to Open-Meteo (weather + AQI) and your chosen LLM provider for the meme generation.</p>
+      </section>
+
+      <!-- Notifications -->
+      <section class="settings-section">
+        <h3>🔔 Notifications</h3>
+        <label class="switch-row">
+          <span>Enable AQI alerts</span>
+          <input id="set-notif" type="checkbox" />
+        </label>
+        <label class="field">
+          <span>Check interval</span>
+          <select id="set-interval">
+            <option value="30">Every 30 minutes</option>
+            <option value="60">Every 1 hour</option>
+            <option value="180">Every 3 hours</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Notify when AQI exceeds: <strong id="threshold-value">100</strong></span>
+          <input id="set-threshold" type="range" min="20" max="200" step="20" value="100" />
+          <small>European AQI scale: 60 = poor, 100 = very poor, 150+ = hazardous</small>
+        </label>
+        <label class="switch-row">
+          <span>🔕 Background Mode <small>— Minimize chat, just get alerts</small></span>
+          <input id="set-bgmode" type="checkbox" />
+        </label>
+        <button id="start-bg-btn" class="primary-btn bg-start-btn">▶ Start Background Mode</button>
+        <div id="notif-status" class="inline-status" aria-live="polite"></div>
+      </section>
+
+      <!-- Sensitive groups -->
+      <section class="settings-section">
+        <h3>🫁 Health context</h3>
+        <p class="hint">Tell the meme writer who in your household is at risk — it'll factor that into health tips.</p>
+        <fieldset class="field">
+          <legend>Sensitive groups in your home</legend>
+          <div class="checkbox-grid">
+            <label><input type="checkbox" name="sensitive" value="asthma"/> 🫁 Asthma</label>
+            <label><input type="checkbox" name="sensitive" value="kids"/> 🧒 Young kids</label>
+            <label><input type="checkbox" name="sensitive" value="elderly"/> 👵 Elderly</label>
+            <label><input type="checkbox" name="sensitive" value="pregnancy"/> 🤰 Pregnancy</label>
+            <label><input type="checkbox" name="sensitive" value="heart"/> ❤️ Heart condition</label>
+            <label><input type="checkbox" name="sensitive" value="none"/> ✅ None of the above</label>
+          </div>
+        </fieldset>
+      </section>
+    </div>
+
+    <div class="settings-footer">
+      <div id="save-status" class="save-indicator saved" aria-live="polite">✓ All changes saved</div>
+    </div>
+  </aside>
+
+  <div id="settings-overlay" class="settings-overlay hidden"></div>
+
+  <!-- Background-mode floating card -->
+  <div id="floating-widget" class="floating-widget" role="region" aria-label="AgentVerse background mode">
+    <div class="fw-header">
+      <span class="fw-icon" aria-hidden="true">💨</span>
+      <span class="fw-title">AgentVerse is watching the air…</span>
+    </div>
+    <div class="fw-weather" id="fw-weather">Loading conditions…</div>
+    <div class="fw-sunset" id="fw-sunset"></div>
+    <div class="fw-countdown" id="fw-countdown">Next check in: —</div>
+    <div class="fw-actions">
+      <button type="button" id="fw-open-chat" class="fw-btn fw-btn-primary">Open Chat</button>
+      <button type="button" id="fw-open-settings" class="fw-btn fw-btn-secondary">⚙️ Settings</button>
+    </div>
+  </div>
+
+  <!-- Load order matters -->
   <script src="settings.js"></script>
   <script src="notifications.js"></script>
   <script src="app.js"></script>
