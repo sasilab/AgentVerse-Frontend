@@ -113,6 +113,22 @@
       cb.checked = (inner.sensitive_groups || []).includes(cb.value);
     });
 
+    // Health Profile (EP02+) — gracefully no-op if backend didn't return it
+    // and the fields don't exist in the DOM. Both branches must hold.
+    const hp = prefs.health_profile || {};
+    document.querySelectorAll('input[name="hp-condition"]').forEach((cb) => {
+      cb.checked = (hp.conditions || []).includes(cb.value);
+    });
+    document.querySelectorAll('input[name="hp-diet"]').forEach((r) => {
+      r.checked = r.value === (hp.diet || "");
+    });
+    document.querySelectorAll('input[name="hp-goal"]').forEach((r) => {
+      r.checked = r.value === (hp.goal || "");
+    });
+    document.querySelectorAll('input[name="hp-allergy"]').forEach((cb) => {
+      cb.checked = (hp.allergies || []).includes(cb.value);
+    });
+
     document.querySelectorAll('input[name="language"]').forEach((r) => {
       r.checked = r.value === (prefs.language || "Tanglish");
     });
@@ -148,6 +164,17 @@
     const language = (document.querySelector('input[name="language"]:checked') || {}).value || "Tanglish";
     const personality = (document.querySelector(".personality-card.selected") || {}).dataset?.id || "sarcastic_meme";
 
+    // Health Profile — collected even when the DOM section is absent, in
+    // which case all four arrays/strings stay empty (no harm to EP01).
+    const hp_conditions = Array.from(
+      document.querySelectorAll('input[name="hp-condition"]:checked')
+    ).map((cb) => cb.value);
+    const hp_allergies = Array.from(
+      document.querySelectorAll('input[name="hp-allergy"]:checked')
+    ).map((cb) => cb.value);
+    const hp_diet = (document.querySelector('input[name="hp-diet"]:checked') || {}).value || "";
+    const hp_goal = (document.querySelector('input[name="hp-goal"]:checked') || {}).value || "";
+
     return {
       ...cached,
       provider: $("#set-provider").value,
@@ -162,6 +189,12 @@
         nudge_interval_minutes: parseInt($("#set-interval").value, 10) || 60,
         notify_aqi_threshold: parseInt($("#set-threshold").value, 10) || 100,
         sensitive_groups: sensitive,
+      },
+      health_profile: {
+        conditions: hp_conditions,
+        diet: hp_diet,
+        goal: hp_goal,
+        allergies: hp_allergies,
       },
     };
   }
@@ -451,6 +484,19 @@
     });
     document.querySelectorAll('input[name="sensitive"]').forEach((cb) => {
       cb.addEventListener("change", (e) => autoSaveNow(e.target.closest(".checkbox-grid")));
+    });
+    // Health Profile auto-save — same pattern as the sensitive_groups grid.
+    const hpSelectors = [
+      'input[name="hp-condition"]',
+      'input[name="hp-diet"]',
+      'input[name="hp-goal"]',
+      'input[name="hp-allergy"]',
+    ];
+    hpSelectors.forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        el.addEventListener("change", (e) =>
+          autoSaveNow(e.target.closest("fieldset") || e.target.closest(".health-profile-grid")));
+      });
     });
   }
 

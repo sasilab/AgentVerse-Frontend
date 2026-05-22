@@ -18,7 +18,7 @@
       <div class="header-left">
         <div class="avatar" aria-hidden="true">💨</div>
         <div class="header-text">
-          <div class="header-title">AgentVerse</div>
+          <div class="header-title" id="header-title">AgentVerse</div>
           <div class="header-subtitle" id="header-subtitle">weather + air quality buddy</div>
         </div>
       </div>
@@ -42,6 +42,18 @@
       <div class="bubble bot typing-bubble">
         <span class="dot"></span><span class="dot"></span><span class="dot"></span>
       </div>
+    </div>
+
+    <!-- Test Nudge row — calls POST /api/nudge.
+         Mirrors BreezyBuddy's "Want it right now?" button. Works against
+         any backend that exposes /api/nudge (both EP01 and EP02). -->
+    <div id="test-nudge-row" class="test-nudge-row" aria-hidden="false">
+      <button id="test-nudge-btn" type="button" class="test-nudge-btn"
+              title="Generate a tip right now">
+        <span class="tn-icon" aria-hidden="true">🔔</span>
+        <span class="tn-text">Test Nudge</span>
+        <span class="tn-spinner" aria-hidden="true"></span>
+      </button>
     </div>
 
     <!-- Input -->
@@ -172,6 +184,52 @@
         </label>
         <button id="start-bg-btn" class="primary-btn bg-start-btn">▶ Start Background Mode</button>
         <div id="notif-status" class="inline-status" aria-live="polite"></div>
+      </section>
+
+      <!-- Health Profile (EP02 — diet_memory_agent)
+           Frontend renders even when the backend is EP01: settings.js
+           reads the values from /api/settings and posts them back on save.
+           EP01's backend ignores unknown `health_profile` keys silently. -->
+      <section class="settings-section">
+        <h3>🥗 Health Profile <small>— for diet recommendations</small></h3>
+        <p class="hint">Used by EP02+ diet agents. EP01 ignores these fields.</p>
+        <div class="health-profile-grid">
+          <fieldset>
+            <legend>Health conditions</legend>
+            <div class="checkbox-grid">
+              <label><input type="checkbox" name="hp-condition" value="diabetic"/> 🩸 Diabetic</label>
+              <label><input type="checkbox" name="hp-condition" value="high_bp"/> 💓 High BP</label>
+              <label><input type="checkbox" name="hp-condition" value="cholesterol"/> 🧈 Cholesterol</label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Diet</legend>
+            <div class="radio-row">
+              <label><input type="radio" name="hp-diet" value=""/> No restriction</label>
+              <label><input type="radio" name="hp-diet" value="vegetarian"/> 🥦 Vegetarian</label>
+              <label><input type="radio" name="hp-diet" value="vegan"/> 🌱 Vegan</label>
+              <label><input type="radio" name="hp-diet" value="non_veg"/> 🍗 Non-veg</label>
+              <label><input type="radio" name="hp-diet" value="eggetarian"/> 🥚 Eggetarian</label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Goal</legend>
+            <div class="radio-row">
+              <label><input type="radio" name="hp-goal" value=""/> None</label>
+              <label><input type="radio" name="hp-goal" value="lose_weight"/> ⚖️ Lose weight</label>
+              <label><input type="radio" name="hp-goal" value="gain_muscle"/> 💪 Gain muscle</label>
+              <label><input type="radio" name="hp-goal" value="maintain"/> 🧘 Maintain</label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Allergies</legend>
+            <div class="checkbox-grid">
+              <label><input type="checkbox" name="hp-allergy" value="nuts"/> 🥜 Nuts</label>
+              <label><input type="checkbox" name="hp-allergy" value="dairy"/> 🥛 Dairy</label>
+              <label><input type="checkbox" name="hp-allergy" value="gluten"/> 🍞 Gluten</label>
+            </div>
+          </fieldset>
+        </div>
       </section>
 
       <!-- Sensitive groups -->

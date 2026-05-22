@@ -102,19 +102,67 @@
   }
 
   // ---------- send a notification ----------
+  // A single shared tag means each new nudge REPLACES the previous one in
+  // the OS notification tray — never a stack. `renotify: true` lets the OS
+  // re-buzz / re-vibrate even though it's the same tag.
+  const NUDGE_TAG = "agentverse-nudge";
 
   function sendBrowserNotification(title, body) {
+    // Legacy entry kept for AQI alerts — same tag so AQI nudges and diet
+    // nudges replace each other rather than stacking. Caller can override
+    // if they want a different tag for some future episode.
+    fireNudgeNotification({ title, body });
+  }
+
+  // Primary nudge-notification entry. `msgId` is the chat-bubble id the SW
+  // should scroll to when the user taps the notification body. `food`,
+  // `city`, `tipId` get baked into `notification.data` so the SW can POST
+  // /api/feedback directly when the user taps the 👍 / 👎 action button —
+  // no app open needed.
+  function fireNudgeNotification({ title, body, msgId, source, food, city, tipId }) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
+    // Respect the Settings toggle even when the browser-level permission is
+    // granted. The chat bubble has already been added — this only gates the
+    // OS-level notification.
+    const prefs = (window.AVSettings && window.AVSettings.getCached()) || {};
+    if ((prefs.preferences || {}).notifications_enabled === false) return;
     const icon = "./icon.svg";
+    const data = {
+      msgId: msgId || "",
+      source: source || "nudge",
+      ts: Date.now(),
+      // Feedback payload — read by sw.js::notificationclick when an action
+      // button is tapped. Keep field names matching POST /api/feedback.
+      food: food || "",
+      city: city || "",
+      tipId: tipId || "",
+    };
     if (swReady && navigator.serviceWorker.controller) {
       navigator.serviceWorker.ready.then((reg) => {
         reg.showNotification(title, {
-          body, icon, badge: icon, tag: "av-aqi", renotify: true,
+          body, icon, badge: icon,
+          tag: NUDGE_TAG, renotify: true,
+          data,
+          // Android Chrome + desktop Chrome/Edge render these as inline
+          // action buttons. iOS Safari ignores `actions` silently — the
+          // in-chat 👍 👎 ⏭️ row remains the fallback there.
+          actions: [
+            { action: "like",    title: "👍 Like" },
+            { action: "dislike", title: "👎 Nah" },
+          ],
         });
       });
     } else {
-      try { new Notification(title, { body, icon }); }
-      catch (e) { console.warn("[AgentVerse] notification failed:", e); }
+      // Non-SW fallback. `new Notification()` does NOT support `actions`,
+      // so we just show the body — feedback has to go through the in-chat
+      // buttons in this path.
+      try {
+        const n = new Notification(title, { body, icon, tag: NUDGE_TAG, data });
+        n.onclick = () => {
+          window.focus();
+          if (msgId && window.scrollToMessage) window.scrollToMessage(msgId);
+        };
+      } catch (e) { console.warn("[AgentVerse] notification failed:", e); }
     }
   }
 
@@ -141,15 +189,15 @@
       if (window.AVApp && window.AVApp.refreshAqiPill) window.AVApp.refreshAqiPill();
       if (data.skipped || !data.meme) return;
 
-      if (window.handleIncomingNudge) window.handleIncomingNudge(data);
+      // handleIncomingNudge appends the chat bubble AND fires the single
+      // OS notification (replace-by-tag) with the bubble's msgId baked in.
+      // It also respects Notification.permission — if the user hasn't
+      // granted it, only the bubble appears (chat = history).
+      if (window.handleIncomingNudge) window.handleIncomingNudge(data, { source: "poll" });
 
+      // Background-mode UX extras (in-tab floating widget). These don't
+      // duplicate the notification — they're the in-tab toast.
       const inBgMode = !!(window.AVApp && window.AVApp.isBackgroundMode && window.AVApp.isBackgroundMode());
-      if ((document.hidden || inBgMode) && shouldNotify(data)) {
-        sendBrowserNotification(
-          `Air quality alert: ${data.city}`,
-          data.meme.split(/\n+/)[0]
-        );
-      }
       if (inBgMode) {
         if (window.AVApp && window.AVApp.showNudgeToast) window.AVApp.showNudgeToast(data.meme);
         if (window.AVApp && window.AVApp.flashWidget) window.AVApp.flashWidget();
@@ -158,6 +206,12 @@
       console.debug("[AgentVerse] /api/nudge failed:", err.message);
     }
   }
+
+  // Helper exposed for the non-SW notification onclick fallback above.
+  window.scrollToMessage = window.scrollToMessage || function (id) {
+    const el = document.getElementById(id);
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   function getNextPollAt() { return nextPollAtMs; }
 
@@ -214,7 +268,7 @@
   }
 
   window.AVNotifications = {
-    init, restart, sendBrowserNotification,
+    init, restart, sendBrowserNotification, fireNudgeNotification,
     maybeOfferPermission, getNextPollAt, forcePollNow,
   };
 })();

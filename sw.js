@@ -21,20 +21,50 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
+// One handler for both notification-body and notification-action clicks.
+// Chrome dispatches the same `notificationclick` event in both cases;
+// `event.action` is "" for a body tap, or the action id ("like" / "dislike")
+// for an action button tap. There is NO separate notificationactionclick
+// event — that's a common mis-name in older docs.
 self.addEventListener("notificationclick", (event) => {
+  const data = event.notification.data || {};
+
+  // ----- Action button tapped: POST feedback, close notification, done. -----
+  // We deliberately do NOT focus / open the app — the whole point of action
+  // buttons is one-tap feedback from the notification shade.
+  if (event.action === "like" || event.action === "dislike") {
+    event.notification.close();
+    const signal = event.action === "like" ? "up" : "down";
+    event.waitUntil(
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          food: data.food || "",
+          tip_id: data.tipId || "",
+          city: data.city || "",
+          signal,
+        }),
+      }).catch(() => { /* offline / 4xx — fail silently */ })
+    );
+    return;
+  }
+
+  // ----- Body tapped: focus tab + scrollIntoView the source chat bubble. -----
   event.notification.close();
+  const scrollTo = data.msgId || "";
   event.waitUntil((async () => {
     const allClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of allClients) {
       if ("focus" in client) {
-        try { client.postMessage({ type: "focus-chat" }); } catch (e) { /* ignore */ }
+        try { client.postMessage({ type: "focus-chat", scrollTo }); } catch (e) { /* ignore */ }
         return client.focus();
       }
     }
     if (self.clients.openWindow) {
       const win = await self.clients.openWindow("/");
       if (win) {
-        try { win.postMessage({ type: "focus-chat" }); } catch (e) { /* ignore */ }
+        try { win.postMessage({ type: "focus-chat", scrollTo }); } catch (e) { /* ignore */ }
       }
       return win;
     }

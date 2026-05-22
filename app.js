@@ -7,11 +7,18 @@ const $ = (sel) => document.querySelector(sel);
 
 const state = {
   sending: false,
+  testNudgeInFlight: false,
   lastResponse: null,
   firstAgentReplyDone: false,
+  episode: null,  // populated from /api/health on boot; null = EP01-style backend
 };
 
 let countdownTimer = null;
+
+// Monotonic counter for stable chat-bubble IDs. Notifications carry the ID
+// in their `data` payload; clicking a notification scrolls to that bubble.
+let _msgSeq = 0;
+function nextMsgId() { _msgSeq += 1; return `msg-${_msgSeq}`; }
 
 // ---------- helpers ----------
 
@@ -79,18 +86,32 @@ function levelLabel(level) {
   return (level || "unknown").replace("_", " ");
 }
 
-function appendMessage(kind, text, { onRetry, dataStrip } = {}) {
+function appendMessage(kind, text, { onRetry, dataStrip, feedback, notification, msgId } = {}) {
   if (!text) return;
   const row = document.createElement("div");
   row.className = `message-row ${kind === "user" ? "user" : "bot"}`;
+  // Stable DOM id so notification clicks can scrollIntoView the right bubble.
+  const id = msgId || nextMsgId();
+  row.id = id;
 
   const bubble = document.createElement("div");
   let bubbleClass = "bubble ";
-  if (kind === "user")        bubbleClass += "user";
-  else if (kind === "safety") bubbleClass += "bot safety";
-  else if (kind === "error")  bubbleClass += "bot error";
-  else                        bubbleClass += "bot";
+  if (kind === "user")          bubbleClass += "user";
+  else if (kind === "safety")   bubbleClass += "bot safety";
+  else if (kind === "blocked")  bubbleClass += "bot blocked";
+  else if (kind === "error")    bubbleClass += "bot error";
+  else                          bubbleClass += "bot";
+  if (notification) bubbleClass += " notification";
   bubble.className = bubbleClass;
+
+  // Notification bubbles get a small 🔔 prefix so they're visually distinct
+  // from a direct reply — same content, different framing.
+  if (notification) {
+    const tag = document.createElement("span");
+    tag.className = "notif-tag";
+    tag.textContent = "🔔 Nudge";
+    bubble.appendChild(tag);
+  }
 
   const textNode = document.createElement("span");
   textNode.textContent = text;
@@ -101,6 +122,12 @@ function appendMessage(kind, text, { onRetry, dataStrip } = {}) {
     strip.className = "data-strip";
     strip.innerHTML = dataStrip;
     bubble.appendChild(strip);
+  }
+
+  // Feedback row is opt-in: only EP02+ backends set feedback_enabled:true on
+  // /api/run responses. EP01 never sets it, so the buttons never render.
+  if (feedback && feedback.enabled) {
+    bubble.appendChild(buildFeedbackRow(feedback));
   }
 
   if (onRetry) {
@@ -119,7 +146,68 @@ function appendMessage(kind, text, { onRetry, dataStrip } = {}) {
   row.appendChild(bubble);
   $("#chat").appendChild(row);
   scrollChatToBottom();
+  // Attach the id directly on the returned bubble for callers that want it.
+  bubble.dataset.msgId = id;
   return bubble;
+}
+
+// Scrolls to a previously appended message by its stable id. Used when the
+// user taps an OS notification — the SW posts the id back to us via
+// `focus-chat` and we centre the bubble in the viewport.
+function scrollToMessage(msgId) {
+  if (!msgId) return;
+  const el = document.getElementById(msgId);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  // Brief flash so the user's eye lands on the right bubble.
+  el.classList.add("scroll-highlight");
+  setTimeout(() => el.classList.remove("scroll-highlight"), 1500);
+}
+
+// ---------- feedback ----------
+
+// `feedback.food` is the text we send back to the server; `feedback.tipId`
+// lets the server tie the signal to a specific recommendation. After any
+// click the row dims and shows a brief confirmation — one signal per bubble.
+function buildFeedbackRow({ food, tipId, city }) {
+  const row = document.createElement("div");
+  row.className = "feedback-row";
+
+  const mkBtn = (signal, glyph, label) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `fb-btn fb-${signal}`;
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    b.textContent = glyph;
+    b.addEventListener("click", () => sendFeedback(row, { food, tipId, city, signal }));
+    return b;
+  };
+
+  row.appendChild(mkBtn("up",   "👍", "I liked this tip"));
+  row.appendChild(mkBtn("down", "👎", "Don't suggest this again"));
+  row.appendChild(mkBtn("skip", "⏭️", "Skip for now"));
+  return row;
+}
+
+async function sendFeedback(rowEl, { food, tipId, city, signal }) {
+  if (rowEl.classList.contains("submitted")) return;
+  rowEl.classList.add("submitted");
+  try {
+    await postJson("/api/feedback", { food, tip_id: tipId, city, signal });
+    const note = document.createElement("span");
+    note.className = "fb-note";
+    note.textContent = signal === "up" ? "Thanks — noted 👍"
+      : signal === "down" ? "Got it — won't suggest again"
+      : "Skipped for now";
+    rowEl.appendChild(note);
+  } catch (err) {
+    rowEl.classList.remove("submitted");
+    const note = document.createElement("span");
+    note.className = "fb-note fb-error";
+    note.textContent = `Couldn't save: ${err.message}`;
+    rowEl.appendChild(note);
+  }
 }
 
 function showTyping(show) {
@@ -159,8 +247,9 @@ function dataStripHtml(data) {
 
 function kindToBubble(kind) {
   if (kind === "safety")   return "safety";
+  if (kind === "blocked")  return "blocked";   // friendly redirect, EP02-only
   if (kind === "error")    return "error";
-  if (kind === "settings") return "safety";  // gentle yellow nudge bubble
+  if (kind === "settings") return "safety";    // gentle yellow nudge bubble
   return "bot";
 }
 
@@ -181,6 +270,10 @@ async function sendChat(rawInput) {
     const text = sanitizeForChat(data.message || "");
     const bubble = kindToBubble(data.kind);
     const opts = hasCityData(data) ? { dataStrip: dataStripHtml(data) } : {};
+    // EP02+ backends set feedback_enabled on city/chat responses.
+    if (data.feedback_enabled && bubble === "bot") {
+      opts.feedback = { enabled: true, food: text, tipId: data.tip_id, city: data.city };
+    }
     appendMessage(bubble, text, opts);
     if (hasCityData(data)) refreshAqiPill(data);
 
@@ -217,8 +310,13 @@ async function refreshSavedCity() {
     const data = await postJson("/api/run", { city });
     state.lastResponse = data;
     showTyping(false);
-    appendMessage(kindToBubble(data.kind), sanitizeForChat(data.meme || ""),
-                  { dataStrip: dataStripHtml(data) });
+    const cleanText = sanitizeForChat(data.meme || "");
+    const bubble = kindToBubble(data.kind);
+    const opts = { dataStrip: dataStripHtml(data) };
+    if (data.feedback_enabled && bubble === "bot") {
+      opts.feedback = { enabled: true, food: cleanText, tipId: data.tip_id, city: data.city };
+    }
+    appendMessage(bubble, cleanText, opts);
     refreshAqiPill(data);
   } catch (err) {
     showTyping(false);
@@ -229,14 +327,71 @@ async function refreshSavedCity() {
   }
 }
 
-// Called by notifications.js when a polled /api/nudge returns content.
-window.handleIncomingNudge = function (data) {
-  if (!data || !data.meme || data.skipped) return;
+// Called by notifications.js when a polled /api/nudge returns content,
+// and by triggerTestNudge() below. Renders the nudge as a notification-
+// style chat bubble (🔔 prefix + subtle highlight) AND, when permission
+// is granted, fires a single OS notification that REPLACES any previous
+// nudge notification (same `tag`) and scrolls back to this bubble on click.
+window.handleIncomingNudge = function (data, { source } = {}) {
+  if (!data || !data.meme || data.skipped) return null;
   const meme = sanitizeForChat(data.meme);
   const kind = data.kind === "safety" ? "safety" : "bot";
-  appendMessage(kind, meme, { dataStrip: dataStripHtml(data) });
+  const msgId = nextMsgId();
+
+  const opts = { dataStrip: dataStripHtml(data), notification: true, msgId };
+  if (data.feedback_enabled && kind === "bot") {
+    opts.feedback = { enabled: true, food: meme, tipId: data.tip_id, city: data.city };
+  }
+  appendMessage(kind, meme, opts);
   refreshAqiPill(data);
+
+  // Fire a single OS notification with the bubble's id baked in, plus the
+  // feedback payload (food/city/tipId) so 👍 / 👎 action-button taps can
+  // POST /api/feedback straight from the SW.
+  if (window.AVNotifications && window.AVNotifications.fireNudgeNotification) {
+    const title = `Diet nudge: ${data.city || "your city"}`;
+    const body = meme.split(/\n+/)[0].slice(0, 140);
+    window.AVNotifications.fireNudgeNotification({
+      title, body, msgId, source: source || "poll",
+      food: meme, city: data.city, tipId: data.tip_id,
+    });
+  }
+  return msgId;
 };
+
+// ---------- Test Nudge button ----------
+// Tapping calls POST /api/nudge — the same endpoint the background poller
+// uses — so the result flows through handleIncomingNudge() and shares the
+// notification path. Server-side: each call is a fresh graph invocation
+// (reporter at temp 0.6 + randomised candidate pool), so consecutive taps
+// give different tips.
+async function triggerTestNudge() {
+  if (state.testNudgeInFlight) return;
+  const btn = $("#test-nudge-btn");
+  if (!btn) return;
+  state.testNudgeInFlight = true;
+  btn.classList.add("loading");
+  btn.disabled = true;
+  try {
+    const data = await postJson("/api/nudge", {});
+    if (data && data.skipped) {
+      appendMessage("safety",
+        data.reason
+          ? `Couldn't generate a nudge: ${data.reason}. Tap ⚙️ Settings if your city / key isn't set.`
+          : "No saved city yet — tap ⚙️ Settings → Location first.");
+      return;
+    }
+    window.handleIncomingNudge(data, { source: "test-nudge" });
+  } catch (err) {
+    appendMessage("error", `Test Nudge failed: ${err.message}`, {
+      onRetry: () => triggerTestNudge(),
+    });
+  } finally {
+    state.testNudgeInFlight = false;
+    btn.classList.remove("loading");
+    btn.disabled = false;
+  }
+}
 
 // ---------- AQI pill + BG card ----------
 
@@ -405,9 +560,31 @@ async function boot() {
   if (window.AVSettings) await window.AVSettings.init();
   if (window.AVNotifications) window.AVNotifications.init();
 
+  // Health probe — tells us which episode the backend is, so we can
+  // tweak header + placeholder copy. The AQI pill and per-bubble data
+  // strip stay either way: diet tips use weather data too. Failure is
+  // non-fatal (keep EP01 wording).
+  try {
+    const r = await fetch("/api/health");
+    if (r.ok) {
+      const h = await r.json();
+      state.episode = (h.episode || "").toString();
+      if (/EP02|diet/i.test(state.episode)) {
+        input.placeholder = "Tell me your food likes/dislikes or type a city…";
+        const title = $("#header-title");
+        const subtitle = $("#header-subtitle");
+        if (title) title.textContent = "AgentVerse 🥗 your diet buddy";
+        if (subtitle) subtitle.textContent = "personalized food tips, weather-aware";
+      }
+    }
+  } catch { /* keep default placeholder */ }
+
   $("#aqi-pill").addEventListener("click", () => {
     if (!state.sending) refreshSavedCity();
   });
+
+  const testNudgeBtn = $("#test-nudge-btn");
+  if (testNudgeBtn) testNudgeBtn.addEventListener("click", triggerTestNudge);
 
   const openChatBtn = $("#fw-open-chat");
   if (openChatBtn) openChatBtn.addEventListener("click", () => exitBackgroundMode());
@@ -418,9 +595,13 @@ async function boot() {
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", (e) => {
-      if (e.data && e.data.type === "focus-chat") {
+      if (!e.data) return;
+      // SW posts this when the user taps an OS notification. We focus the
+      // tab AND scroll to the bubble that matches the notification's msgId.
+      if (e.data.type === "focus-chat") {
         if (isBackgroundMode()) exitBackgroundMode();
         window.focus();
+        if (e.data.scrollTo) scrollToMessage(e.data.scrollTo);
       }
     });
   }

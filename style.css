@@ -519,6 +519,126 @@ body.bg-mode .floating-widget { display: flex; }
 .chat-action-btn:active { transform: scale(0.97); }
 
 /* ====================================================================
+   Test Nudge row (sits above the composer)
+   Works against any backend that exposes /api/nudge (EP01 + EP02).
+   ==================================================================== */
+.test-nudge-row {
+  display: flex; justify-content: center;
+  padding: 6px 10px 0;
+  flex-shrink: 0;
+}
+.test-nudge-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px; font-weight: 500;
+  font-family: inherit; color: var(--text);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+  transition: background 0.15s, border-color 0.15s, transform 0.08s;
+}
+.test-nudge-btn:hover {
+  background: #fff; border-color: var(--accent);
+}
+.test-nudge-btn:active { transform: scale(0.97); }
+.test-nudge-btn:disabled { opacity: 0.6; cursor: wait; }
+.test-nudge-btn .tn-icon { font-size: 14px; }
+.test-nudge-btn .tn-spinner {
+  width: 12px; height: 12px;
+  border: 2px solid rgba(0,0,0,0.12);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  display: none;
+  animation: tn-spin 0.8s linear infinite;
+}
+.test-nudge-btn.loading .tn-spinner { display: inline-block; }
+.test-nudge-btn.loading .tn-icon { display: none; }
+@keyframes tn-spin { to { transform: rotate(360deg); } }
+
+/* In Background Mode the chat surface is hidden — the row would float
+   awkwardly. Hide it; the floating widget already has its own controls. */
+body.bg-mode .test-nudge-row { display: none; }
+
+/* ====================================================================
+   Notification-style chat bubble (Test Nudge results + poll results)
+   ==================================================================== */
+.bubble.notification {
+  background: #fff8dc;
+  border-left: 3px solid var(--warning);
+}
+.bubble.notification .notif-tag {
+  display: inline-block;
+  font-size: 11px; font-weight: 600;
+  color: #8a5a00;
+  background: rgba(240, 173, 78, 0.18);
+  padding: 2px 8px; border-radius: 999px;
+  margin: 0 0 6px 0;
+}
+.bubble.notification .notif-tag + span {
+  display: block;
+}
+
+/* ====================================================================
+   Blocked-content bubble (EP02 BLOCKED intent — friendly redirect)
+   ==================================================================== */
+.bubble.bot.blocked {
+  background: #eef4ff;
+  border-left: 3px solid #6e8efb;
+  color: var(--text);
+}
+
+/* Scroll-highlight pulse when a notification click jumps to a bubble. */
+.message-row.scroll-highlight .bubble {
+  animation: scroll-flash 1.4s ease-out;
+}
+@keyframes scroll-flash {
+  0%   { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.55); }
+  60%  { box-shadow: 0 0 0 14px rgba(37, 211, 102, 0.0); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.0); }
+}
+
+/* ====================================================================
+   Feedback row (EP02+ — opt-in via response.feedback_enabled)
+   ==================================================================== */
+.feedback-row {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 8px; padding-top: 6px;
+  border-top: 1px dashed rgba(0,0,0,0.08);
+  flex-wrap: wrap;
+}
+.fb-btn {
+  background: rgba(0,0,0,0.04); border: 1px solid transparent;
+  border-radius: 999px; padding: 3px 9px;
+  font-size: 16px; line-height: 1; cursor: pointer;
+  transition: background 0.12s, transform 0.08s, border-color 0.12s;
+}
+.fb-btn:hover { background: rgba(0,0,0,0.08); border-color: rgba(0,0,0,0.12); }
+.fb-btn:active { transform: scale(0.92); }
+.feedback-row.submitted .fb-btn { opacity: 0.45; pointer-events: none; }
+.fb-note {
+  font-size: 12px; color: var(--muted); margin-left: 4px;
+}
+.fb-note.fb-error { color: var(--danger); }
+
+/* ====================================================================
+   Health Profile section (EP02 — diet_memory_agent)
+   ==================================================================== */
+.health-profile-grid {
+  display: grid; grid-template-columns: 1fr;
+  gap: 10px;
+}
+.health-profile-grid fieldset {
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; margin: 0;
+}
+.health-profile-grid legend {
+  font-size: 12px; color: var(--muted);
+  padding: 0 6px;
+}
+
+/* ====================================================================
    Mobile
    ==================================================================== */
 @media (max-width: 600px) {
