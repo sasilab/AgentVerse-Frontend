@@ -44,6 +44,23 @@
       </div>
     </div>
 
+    <!-- RAG mode toggle (EP03 only) — populated visible by app.js when
+         /api/health.episode matches EP03|rag. EP01 / EP02 backends never
+         flip the `data-ep03` flag, so this whole row stays hidden. -->
+    <div id="rag-mode-row" class="rag-mode-row" aria-hidden="true" data-ep03-only>
+      <span class="rag-mode-label">RAG mode:</span>
+      <button id="rag-mode-normal" type="button"
+              class="rag-mode-btn" data-mode="normal"
+              title="Normal RAG — retrieve PDF chunks → one LLM call">
+        💬 Normal
+      </button>
+      <button id="rag-mode-agentic" type="button"
+              class="rag-mode-btn active" data-mode="agentic"
+              title="Agentic RAG — PDF + memory + weather + AQI reasoning">
+        🧠 Agentic
+      </button>
+    </div>
+
     <!-- Test Nudge row — calls POST /api/nudge.
          Mirrors BreezyBuddy's "Want it right now?" button. Works against
          any backend that exposes /api/nudge (both EP01 and EP02). -->
@@ -186,6 +203,23 @@
         <div id="notif-status" class="inline-status" aria-live="polite"></div>
       </section>
 
+      <!-- PDFs (EP03 — rag_nutrition_agent)
+           Hidden by default via [data-ep03-only]. app.js unhides this
+           section when /api/health.episode matches EP03|rag. EP01 / EP02
+           backends never trigger that path so the section stays invisible. -->
+      <section class="settings-section" id="pdfs-section" data-ep03-only>
+        <h3>📄 Nutrition PDFs <small>— upload your chart</small></h3>
+        <p class="hint">Upload a calorie / nutrition PDF. The agent will ground its tips in the numbers from your chart.</p>
+        <div class="pdf-upload-row">
+          <label for="pdf-upload-input" class="primary-btn pdf-upload-label">
+            📤 Upload PDF
+          </label>
+          <input id="pdf-upload-input" type="file" accept="application/pdf,.pdf" hidden />
+          <span id="pdf-upload-status" class="inline-status" aria-live="polite"></span>
+        </div>
+        <ul id="pdfs-list" class="pdfs-list" aria-live="polite"></ul>
+      </section>
+
       <!-- Health Profile (EP02 — diet_memory_agent)
            Frontend renders even when the backend is EP01: settings.js
            reads the values from /api/settings and posts them back on save.
@@ -275,6 +309,7 @@
   <!-- Load order matters -->
   <script src="settings.js"></script>
   <script src="notifications.js"></script>
+  <script src="ep03.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

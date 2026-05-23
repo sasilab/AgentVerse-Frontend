@@ -639,6 +639,97 @@ body.bg-mode .test-nudge-row { display: none; }
 }
 
 /* ====================================================================
+   EP03 — PDF Nutrition RAG Agent (gated by [data-ep03="1"] on <body>)
+   ==================================================================== */
+
+/* Hide EP03-only sections unless body has the EP03 flag. app.js sets
+   body[data-ep03="1"] when /api/health.episode matches EP03|rag. EP01 /
+   EP02 never set the flag, so the sections stay hidden. */
+body:not([data-ep03="1"]) [data-ep03-only] { display: none; }
+
+/* RAG mode toggle above the composer */
+.rag-mode-row {
+  display: none;
+  align-items: center; gap: 6px;
+  padding: 6px 12px;
+  background: rgba(255,255,255,0.55);
+  border-top: 1px solid var(--border);
+}
+body[data-ep03="1"] .rag-mode-row { display: flex; }
+.rag-mode-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.rag-mode-btn {
+  border: 1px solid var(--border); background: #fff;
+  border-radius: 999px; padding: 3px 11px;
+  font-size: 12.5px; cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.rag-mode-btn:hover { background: #f3f7f5; }
+.rag-mode-btn.active {
+  background: var(--header-bg-2); color: #fff;
+  border-color: var(--header-bg-2);
+}
+
+/* Source pages citation under a bubble */
+.source-pages {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px; color: var(--muted);
+  font-style: italic;
+}
+
+/* System pill — centered, neutral. Used by EP03 toggle to confirm
+   the active RAG mode without looking like an agent reply. */
+.system-pill-row {
+  display: flex; justify-content: center;
+  margin: 6px 0;
+}
+.system-pill {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  max-width: 80%;
+  text-align: center;
+}
+
+/* PDFs section inside settings */
+.pdf-upload-row {
+  display: flex; align-items: center; gap: 10px;
+  margin: 6px 0 8px;
+  flex-wrap: wrap;
+}
+.pdf-upload-label {
+  margin: 0;
+  cursor: pointer;
+}
+.pdfs-list {
+  list-style: none; padding: 0; margin: 6px 0 0;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.pdfs-list .pdfs-empty {
+  font-size: 12.5px; color: var(--muted); padding: 6px 0;
+}
+.pdf-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 10px; background: #fff;
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.pdf-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pdf-name {
+  font-size: 13px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 220px;
+}
+.pdf-sub { font-size: 11.5px; color: var(--muted); }
+.pdf-delete-btn {
+  background: transparent; border: none; cursor: pointer;
+  color: var(--muted); font-size: 16px; padding: 2px 6px;
+  border-radius: 6px;
+}
+.pdf-delete-btn:hover { background: rgba(217, 83, 79, 0.1); color: var(--danger); }
+
+/* ====================================================================
    Mobile
    ==================================================================== */
 @media (max-width: 600px) {

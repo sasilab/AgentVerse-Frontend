@@ -86,7 +86,7 @@ function levelLabel(level) {
   return (level || "unknown").replace("_", " ");
 }
 
-function appendMessage(kind, text, { onRetry, dataStrip, feedback, notification, msgId } = {}) {
+function appendMessage(kind, text, { onRetry, dataStrip, feedback, notification, msgId, sourcePages, ragMode } = {}) {
   if (!text) return;
   const row = document.createElement("div");
   row.className = `message-row ${kind === "user" ? "user" : "bot"}`;
@@ -128,6 +128,23 @@ function appendMessage(kind, text, { onRetry, dataStrip, feedback, notification,
   // /api/run responses. EP01 never sets it, so the buttons never render.
   if (feedback && feedback.enabled) {
     bubble.appendChild(buildFeedbackRow(feedback));
+  }
+
+  // EP03 citation strip: "via Agentic RAG · 📄 Page 12, 45" under the
+  // bubble. Either part is optional — Normal RAG with no PDFs gives a
+  // mode label but no pages; EP01/EP02 backends supply neither and the
+  // strip is silently absent.
+  const citeParts = [];
+  if (ragMode === "normal")  citeParts.push("via 💬 Normal RAG");
+  if (ragMode === "agentic") citeParts.push("via 🧠 Agentic RAG");
+  if (sourcePages && sourcePages.length) {
+    citeParts.push("📄 Page " + sourcePages.join(", "));
+  }
+  if (citeParts.length) {
+    const cite = document.createElement("span");
+    cite.className = "source-pages";
+    cite.textContent = citeParts.join(" · ");
+    bubble.appendChild(cite);
   }
 
   if (onRetry) {
@@ -263,7 +280,13 @@ async function sendChat(rawInput) {
   appendMessage("user", message);
   showTyping(true);
   try {
-    const data = await postJson("/api/chat", { message });
+    // EP03: include rag_mode when the toggle is visible. EP01/EP02
+    // backends ignore unknown body fields.
+    const body = { message };
+    if (window.AVEp03 && document.body.dataset.ep03 === "1") {
+      body.rag_mode = window.AVEp03.getMode();
+    }
+    const data = await postJson("/api/chat", body);
     state.lastResponse = data;
     showTyping(false);
 
@@ -274,6 +297,10 @@ async function sendChat(rawInput) {
     if (data.feedback_enabled && bubble === "bot") {
       opts.feedback = { enabled: true, food: text, tipId: data.tip_id, city: data.city };
     }
+    if (data.source_pages && data.source_pages.length) {
+      opts.sourcePages = data.source_pages;
+    }
+    if (data.rag_mode) opts.ragMode = data.rag_mode;
     appendMessage(bubble, text, opts);
     if (hasCityData(data)) refreshAqiPill(data);
 
@@ -307,7 +334,11 @@ async function refreshSavedCity() {
   appendMessage("user", `(refresh ${city})`);
   showTyping(true);
   try {
-    const data = await postJson("/api/run", { city });
+    const body = { city };
+    if (window.AVEp03 && document.body.dataset.ep03 === "1") {
+      body.rag_mode = window.AVEp03.getMode();
+    }
+    const data = await postJson("/api/run", body);
     state.lastResponse = data;
     showTyping(false);
     const cleanText = sanitizeForChat(data.meme || "");
@@ -316,6 +347,10 @@ async function refreshSavedCity() {
     if (data.feedback_enabled && bubble === "bot") {
       opts.feedback = { enabled: true, food: cleanText, tipId: data.tip_id, city: data.city };
     }
+    if (data.source_pages && data.source_pages.length) {
+      opts.sourcePages = data.source_pages;
+    }
+    if (data.rag_mode) opts.ragMode = data.rag_mode;
     appendMessage(bubble, cleanText, opts);
     refreshAqiPill(data);
   } catch (err) {
@@ -342,6 +377,10 @@ window.handleIncomingNudge = function (data, { source } = {}) {
   if (data.feedback_enabled && kind === "bot") {
     opts.feedback = { enabled: true, food: meme, tipId: data.tip_id, city: data.city };
   }
+  if (data.source_pages && data.source_pages.length) {
+    opts.sourcePages = data.source_pages;
+  }
+  if (data.rag_mode) opts.ragMode = data.rag_mode;
   appendMessage(kind, meme, opts);
   refreshAqiPill(data);
 
@@ -506,9 +545,27 @@ function showNudgeToast(message) {
   setTimeout(dismiss, 8000);
 }
 
+// System pill — a centered, neutral, non-bubble note used by EP03's
+// RAG-mode toggle (and available to any future episode that wants to
+// surface a brief in-chat status change without it looking like a reply
+// from the agent). NOT clickable, NOT a regular message bubble.
+function appendSystemPill(text) {
+  if (!text) return;
+  const chat = $("#chat");
+  if (!chat) return;
+  const row = document.createElement("div");
+  row.className = "system-pill-row";
+  const pill = document.createElement("span");
+  pill.className = "system-pill";
+  pill.textContent = text;
+  row.appendChild(pill);
+  chat.appendChild(row);
+  scrollChatToBottom();
+}
+
 window.AVApp = {
   enterBackgroundMode, exitBackgroundMode, isBackgroundMode,
-  flashWidget, refreshAqiPill, showNudgeToast,
+  flashWidget, refreshAqiPill, showNudgeToast, appendSystemPill,
 };
 
 // ---------- welcome ----------
@@ -521,17 +578,45 @@ function showWelcome() {
   const chat = $("#chat");
   const row = document.createElement("div"); row.className = "message-row bot";
   const bubble = document.createElement("div"); bubble.className = "bubble bot";
-  bubble.innerHTML =
-    "Hey! I'm AgentVerse 💨\n\n" +
-    "I watch the weather + air quality for your city and roast it in your chosen voice — meme, caring, serious, you pick.\n\n" +
-    "First time? Tap the " +
-    '<button type="button" class="inline-link" data-open-settings>⚙️ gear</button>' +
-    " to:\n" +
-    "  1) drop in an LLM key (free Groq works great)\n" +
-    "  2) set your city\n" +
-    "  3) pick a personality + language\n\n" +
-    "Then just type a city name (or press Enter for your saved one)." +
-    '<span class="meta">' + nowStamp() + "</span>";
+  // Episode-aware welcome — same gear-button affordance, different copy.
+  // Detection mirrors what app.js::boot does for the header swap.
+  const isEp03 = document.body.dataset.ep03 === "1";
+  const isEp02 = !isEp03 && /EP02|diet/i.test(state.episode || "");
+  let body;
+  if (isEp03) {
+    body =
+      "Hey! I'm AgentVerse 📄\n\n" +
+      "I read your nutrition PDF and explain / roast / coach it in your chosen voice. Upload a chart, ask me about it, or type a city for a personalized food tip.\n\n" +
+      "First time? Tap the " +
+      '<button type="button" class="inline-link" data-open-settings>⚙️ gear</button>' +
+      " to:\n" +
+      "  1) drop in an LLM key (free Groq works great)\n" +
+      "  2) upload your nutrition PDF (📤 in Settings)\n" +
+      "  3) pick a personality + language\n\n" +
+      "Switch between [💬 Normal] and [🧠 Agentic] above the chat to see how each handles the same question.";
+  } else if (isEp02) {
+    body =
+      "Hey! I'm AgentVerse 🥗\n\n" +
+      "I'm your diet + weather buddy. Tell me a city or chat about your food — I'll tailor tips to the weather, your health profile, and what you've 👍 / 👎 before.\n\n" +
+      "First time? Tap the " +
+      '<button type="button" class="inline-link" data-open-settings>⚙️ gear</button>' +
+      " to:\n" +
+      "  1) drop in an LLM key (free Groq works great)\n" +
+      "  2) set your city\n" +
+      "  3) pick a personality + language + health profile";
+  } else {
+    body =
+      "Hey! I'm AgentVerse 💨\n\n" +
+      "I watch the weather + air quality for your city and roast it in your chosen voice — meme, caring, serious, you pick.\n\n" +
+      "First time? Tap the " +
+      '<button type="button" class="inline-link" data-open-settings>⚙️ gear</button>' +
+      " to:\n" +
+      "  1) drop in an LLM key (free Groq works great)\n" +
+      "  2) set your city\n" +
+      "  3) pick a personality + language\n\n" +
+      "Then just type a city name (or press Enter for your saved one).";
+  }
+  bubble.innerHTML = body + '<span class="meta">' + nowStamp() + "</span>";
   const gearBtn = bubble.querySelector("[data-open-settings]");
   if (gearBtn) gearBtn.addEventListener("click", openSettingsPanel);
   row.appendChild(bubble); chat.appendChild(row);
@@ -569,7 +654,17 @@ async function boot() {
     if (r.ok) {
       const h = await r.json();
       state.episode = (h.episode || "").toString();
-      if (/EP02|diet/i.test(state.episode)) {
+      if (/EP03|rag/i.test(state.episode)) {
+        // EP03 takes precedence over EP02 if both match — it's the strict
+        // superset. Flag the body so CSS + ep03.js can light up sections.
+        document.body.dataset.ep03 = "1";
+        input.placeholder = "Ask about your PDF or type a city…";
+        const title = $("#header-title");
+        const subtitle = $("#header-subtitle");
+        if (title) title.textContent = "AgentVerse 📄 PDF nutrition buddy";
+        if (subtitle) subtitle.textContent = "upload a food chart, get smart notifications";
+        if (window.AVEp03 && window.AVEp03.init) window.AVEp03.init();
+      } else if (/EP02|diet/i.test(state.episode)) {
         input.placeholder = "Tell me your food likes/dislikes or type a city…";
         const title = $("#header-title");
         const subtitle = $("#header-subtitle");
