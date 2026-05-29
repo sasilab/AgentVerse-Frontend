@@ -86,7 +86,7 @@ function levelLabel(level) {
   return (level || "unknown").replace("_", " ");
 }
 
-function appendMessage(kind, text, { onRetry, dataStrip, feedback, notification, msgId, sourcePages, ragMode } = {}) {
+function appendMessage(kind, text, { onRetry, dataStrip, feedback, notification, msgId, sourcePages, ragMode, methodLabel } = {}) {
   if (!text) return;
   const row = document.createElement("div");
   row.className = `message-row ${kind === "user" ? "user" : "bot"}`;
@@ -137,6 +137,7 @@ function appendMessage(kind, text, { onRetry, dataStrip, feedback, notification,
   const citeParts = [];
   if (ragMode === "normal")  citeParts.push("via 💬 Normal RAG");
   if (ragMode === "agentic") citeParts.push("via 🧠 Agentic RAG");
+  if (methodLabel)           citeParts.push(methodLabel);
   if (sourcePages && sourcePages.length) {
     citeParts.push("📄 Page " + sourcePages.join(", "));
   }
@@ -186,7 +187,7 @@ function scrollToMessage(msgId) {
 // `feedback.food` is the text we send back to the server; `feedback.tipId`
 // lets the server tie the signal to a specific recommendation. After any
 // click the row dims and shows a brief confirmation — one signal per bubble.
-function buildFeedbackRow({ food, tipId, city }) {
+function buildFeedbackRow({ food, tipId, city, method, kuralId }) {
   const row = document.createElement("div");
   row.className = "feedback-row";
 
@@ -197,7 +198,9 @@ function buildFeedbackRow({ food, tipId, city }) {
     b.setAttribute("aria-label", label);
     b.title = label;
     b.textContent = glyph;
-    b.addEventListener("click", () => sendFeedback(row, { food, tipId, city, signal }));
+    b.addEventListener("click", () => sendFeedback(row, {
+      food, tipId, city, signal, method, kuralId,
+    }));
     return b;
   };
 
@@ -207,11 +210,15 @@ function buildFeedbackRow({ food, tipId, city }) {
   return row;
 }
 
-async function sendFeedback(rowEl, { food, tipId, city, signal }) {
+async function sendFeedback(rowEl, { food, tipId, city, signal, method, kuralId }) {
   if (rowEl.classList.contains("submitted")) return;
   rowEl.classList.add("submitted");
   try {
-    await postJson("/api/feedback", { food, tip_id: tipId, city, signal });
+    const body = { food, tip_id: tipId, city, signal };
+    // EP04 extras — backends that don't know about these ignore them.
+    if (method) body.method = method;
+    if (kuralId) body.kural_id = kuralId;
+    await postJson("/api/feedback", body);
     const note = document.createElement("span");
     note.className = "fb-note";
     note.textContent = signal === "up" ? "Thanks — noted 👍"
@@ -280,11 +287,14 @@ async function sendChat(rawInput) {
   appendMessage("user", message);
   showTyping(true);
   try {
-    // EP03: include rag_mode when the toggle is visible. EP01/EP02
-    // backends ignore unknown body fields.
+    // Episode-specific extras. Each backend ignores body fields it
+    // doesn't know about, so adding both is safe across all episodes.
     const body = { message };
     if (window.AVEp03 && document.body.dataset.ep03 === "1") {
       body.rag_mode = window.AVEp03.getMode();
+    }
+    if (window.AVEp04 && document.body.dataset.ep04 === "1") {
+      body.method = window.AVEp04.getMethod();
     }
     const data = await postJson("/api/chat", body);
     state.lastResponse = data;
@@ -295,12 +305,17 @@ async function sendChat(rawInput) {
     const opts = hasCityData(data) ? { dataStrip: dataStripHtml(data) } : {};
     // EP02+ backends set feedback_enabled on city/chat responses.
     if (data.feedback_enabled && bubble === "bot") {
-      opts.feedback = { enabled: true, food: text, tipId: data.tip_id, city: data.city };
+      opts.feedback = {
+        enabled: true, food: text, tipId: data.tip_id, city: data.city,
+        method: data.method, kuralId: data.kural_id,
+      };
     }
     if (data.source_pages && data.source_pages.length) {
       opts.sourcePages = data.source_pages;
     }
     if (data.rag_mode) opts.ragMode = data.rag_mode;
+    if (data.method === "prompt") opts.methodLabel = "via 📝 Method 1 (Prompt)";
+    else if (data.method === "few_shot") opts.methodLabel = "via 📚 Method 2 (Few-Shot)";
     appendMessage(bubble, text, opts);
     if (hasCityData(data)) refreshAqiPill(data);
 
@@ -338,6 +353,9 @@ async function refreshSavedCity() {
     if (window.AVEp03 && document.body.dataset.ep03 === "1") {
       body.rag_mode = window.AVEp03.getMode();
     }
+    if (window.AVEp04 && document.body.dataset.ep04 === "1") {
+      body.method = window.AVEp04.getMethod();
+    }
     const data = await postJson("/api/run", body);
     state.lastResponse = data;
     showTyping(false);
@@ -345,12 +363,17 @@ async function refreshSavedCity() {
     const bubble = kindToBubble(data.kind);
     const opts = { dataStrip: dataStripHtml(data) };
     if (data.feedback_enabled && bubble === "bot") {
-      opts.feedback = { enabled: true, food: cleanText, tipId: data.tip_id, city: data.city };
+      opts.feedback = {
+        enabled: true, food: cleanText, tipId: data.tip_id, city: data.city,
+        method: data.method, kuralId: data.kural_id,
+      };
     }
     if (data.source_pages && data.source_pages.length) {
       opts.sourcePages = data.source_pages;
     }
     if (data.rag_mode) opts.ragMode = data.rag_mode;
+    if (data.method === "prompt") opts.methodLabel = "via 📝 Method 1 (Prompt)";
+    else if (data.method === "few_shot") opts.methodLabel = "via 📚 Method 2 (Few-Shot)";
     appendMessage(bubble, cleanText, opts);
     refreshAqiPill(data);
   } catch (err) {
@@ -375,12 +398,17 @@ window.handleIncomingNudge = function (data, { source } = {}) {
 
   const opts = { dataStrip: dataStripHtml(data), notification: true, msgId };
   if (data.feedback_enabled && kind === "bot") {
-    opts.feedback = { enabled: true, food: meme, tipId: data.tip_id, city: data.city };
+    opts.feedback = {
+      enabled: true, food: meme, tipId: data.tip_id, city: data.city,
+      method: data.method, kuralId: data.kural_id,
+    };
   }
   if (data.source_pages && data.source_pages.length) {
     opts.sourcePages = data.source_pages;
   }
   if (data.rag_mode) opts.ragMode = data.rag_mode;
+  if (data.method === "prompt") opts.methodLabel = "via 📝 Method 1 (Prompt)";
+  else if (data.method === "few_shot") opts.methodLabel = "via 📚 Method 2 (Few-Shot)";
   appendMessage(kind, meme, opts);
   refreshAqiPill(data);
 
@@ -568,6 +596,16 @@ window.AVApp = {
   flashWidget, refreshAqiPill, showNudgeToast, appendSystemPill,
 };
 
+// Convenience helpers used by ep04.js's kural picker — same rendering
+// path as the regular chat composer. Kept as window functions so ep04.js
+// doesn't need to import the message constructors.
+window.appendUserMessage = function (text) {
+  appendMessage("user", text);
+};
+window.appendErrorBubble = function (text) {
+  appendMessage("error", text);
+};
+
 // ---------- welcome ----------
 
 function openSettingsPanel() {
@@ -580,10 +618,28 @@ function showWelcome() {
   const bubble = document.createElement("div"); bubble.className = "bubble bot";
   // Episode-aware welcome — same gear-button affordance, different copy.
   // Detection mirrors what app.js::boot does for the header swap.
-  const isEp03 = document.body.dataset.ep03 === "1";
-  const isEp02 = !isEp03 && /EP02|diet/i.test(state.episode || "");
+  const isEp04 = document.body.dataset.ep04 === "1";
+  const isEp03 = !isEp04 && document.body.dataset.ep03 === "1";
+  const isEp02 = !isEp03 && !isEp04 && /EP02|diet/i.test(state.episode || "");
   let body;
-  if (isEp03) {
+  if (isEp04) {
+    body =
+      "Hey! I'm AgentVerse 🎓\n\n" +
+      "I'm your Thirukkural buddy — pick a kural (or paste any one) and " +
+      "I'll explain it sarcastically in 2-3 lines of Tanglish, connecting " +
+      "ancient Valluvar to modern Tamil life.\n\n" +
+      "The headline feature: I compare THREE LLM-customization methods " +
+      "side-by-side — 📝 Structured Prompting, 📚 Few-Shot Learning, " +
+      "and 🔬 Fine-Tune data collection. 👍 the explanations you love and " +
+      "they become both future few-shot anchors AND training data for a " +
+      "fine-tune you run yourself (Google AI Studio / OpenAI / Colab).\n\n" +
+      "First time? Tap the " +
+      '<button type="button" class="inline-link" data-open-settings>⚙️ gear</button>' +
+      " to:\n" +
+      "  1) drop in an LLM key (free Groq works; Sarvam AI is best for Tanglish)\n" +
+      "  2) pick a personality + language\n\n" +
+      "Then choose a kural above or type 'kural 314' / 'any kural about anger'.";
+  } else if (isEp03) {
     body =
       "Hey! I'm AgentVerse 📄\n\n" +
       "I read your nutrition PDF and explain / roast / coach it in your chosen voice. Upload a chart, ask me about it, or type a city for a personalized food tip.\n\n" +
@@ -654,7 +710,17 @@ async function boot() {
     if (r.ok) {
       const h = await r.json();
       state.episode = (h.episode || "").toString();
-      if (/EP03|rag/i.test(state.episode)) {
+      if (/EP04|kural/i.test(state.episode)) {
+        // EP04 — Thirukkural Sarcastic Explainer. Different problem domain
+        // from EP02/EP03, so we set its own body flag and matching copy.
+        document.body.dataset.ep04 = "1";
+        input.placeholder = "Type a kural number, paste a kural, or 'random kural'…";
+        const title = $("#header-title");
+        const subtitle = $("#header-subtitle");
+        if (title) title.textContent = "AgentVerse 🎓 Thirukkural Buddy";
+        if (subtitle) subtitle.textContent = "ancient wisdom, sarcastic Tanglish explanations";
+        if (window.AVEp04 && window.AVEp04.init) await window.AVEp04.init();
+      } else if (/EP03|rag/i.test(state.episode)) {
         // EP03 takes precedence over EP02 if both match — it's the strict
         // superset. Flag the body so CSS + ep03.js can light up sections.
         document.body.dataset.ep03 = "1";

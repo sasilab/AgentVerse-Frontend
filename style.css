@@ -742,3 +742,137 @@ body[data-ep03="1"] .rag-mode-row { display: flex; }
 @media (min-width: 900px) {
   #app { border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
 }
+
+/* ====================================================================
+   EP04 — Thirukkural Sarcastic Explainer (gated by [data-ep04="1"])
+   ==================================================================== */
+
+/* Same gating pattern as EP03 — sections marked data-ep04-only are
+   hidden against EP01/EP02/EP03 backends. */
+body:not([data-ep04="1"]) [data-ep04-only] { display: none; }
+
+/* Kural picker row — dropdown + Random Kural button */
+.kural-picker-row {
+  display: none;
+  align-items: center; gap: 8px;
+  padding: 6px 12px;
+  background: rgba(255,255,255,0.55);
+  border-top: 1px solid var(--border);
+}
+body[data-ep04="1"] .kural-picker-row { display: flex; }
+.kural-select {
+  flex: 1; min-width: 0;
+  padding: 6px 10px; font-size: 13.5px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: #fff;
+}
+.kural-random-btn {
+  border: 1px solid var(--border); background: #fff;
+  border-radius: 6px; padding: 6px 12px;
+  font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+.kural-random-btn:hover { background: #f3f7f5; }
+
+/* Paste-a-kural row */
+.kural-paste-row {
+  display: none;
+  align-items: stretch; gap: 8px;
+  padding: 0 12px 6px;
+  background: rgba(255,255,255,0.55);
+}
+body[data-ep04="1"] .kural-paste-row { display: flex; }
+.kural-paste-area {
+  flex: 1; min-width: 0;
+  padding: 6px 10px; font-size: 13.5px;
+  border: 1px solid var(--border); border-radius: 6px;
+  resize: vertical; font-family: var(--font);
+}
+.kural-paste-btn {
+  border: 1px solid var(--header-bg-2);
+  background: var(--header-bg-2); color: #fff;
+  border-radius: 6px; padding: 6px 14px;
+  font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+.kural-paste-btn:hover { background: var(--header-bg); }
+
+/* Method selector row */
+.method-mode-row {
+  display: none;
+  align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 6px 12px;
+  background: rgba(255,255,255,0.55);
+  border-top: 1px solid var(--border);
+}
+body[data-ep04="1"] .method-mode-row { display: flex; }
+.method-mode-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.method-mode-btn {
+  border: 1px solid var(--border); background: #fff;
+  border-radius: 999px; padding: 3px 11px;
+  font-size: 12.5px; cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.method-mode-btn:hover { background: #f3f7f5; }
+.method-mode-btn.active {
+  background: var(--header-bg-2); color: #fff;
+  border-color: var(--header-bg-2);
+}
+
+/* Side-by-side explain result */
+.explain-result {
+  margin: 12px 0;
+  padding: 0 8px;
+}
+.kural-card {
+  background: #fff;
+  border-radius: 10px; padding: 10px 12px;
+  box-shadow: var(--shadow);
+  margin-bottom: 8px;
+}
+.kural-header { font-weight: 600; font-size: 14px; }
+.kural-chapter { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.kural-tamil {
+  margin: 6px 0;
+  font-family: "Noto Sans Tamil", "Latha", "Vijaya", sans-serif;
+  font-size: 14px; white-space: pre-wrap; word-break: break-word;
+  background: #f7f7f3; border-left: 3px solid var(--header-bg-2);
+  padding: 6px 10px; border-radius: 4px;
+}
+.kural-translit {
+  font-style: italic; font-size: 12.5px; color: var(--muted);
+  white-space: pre-wrap;
+}
+.kural-meaning {
+  margin-top: 6px; font-size: 13px; color: var(--text);
+}
+
+.explain-methods-grid {
+  display: grid; gap: 8px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 720px) {
+  .explain-methods-grid { grid-template-columns: 1fr 1fr; }
+}
+.method-card {
+  background: var(--bubble-bot);
+  border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px;
+  box-shadow: var(--shadow);
+}
+.method-title { font-weight: 600; font-size: 13.5px; }
+.method-subtitle { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.method-text {
+  font-size: 14.5px; line-height: 1.45; white-space: pre-wrap;
+  margin-top: 4px;
+}
+.method-feedback-row { margin-top: 8px; }
+
+/* Training-data counter badge inside Settings */
+.training-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 8px 0;
+}
+.training-counter {
+  background: #fff; border: 1px solid var(--border);
+  border-radius: 999px; padding: 4px 12px;
+  font-size: 13px; font-weight: 600;
+}

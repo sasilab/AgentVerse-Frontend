@@ -45,8 +45,8 @@
     </div>
 
     <!-- RAG mode toggle (EP03 only) — populated visible by app.js when
-         /api/health.episode matches EP03|rag. EP01 / EP02 backends never
-         flip the `data-ep03` flag, so this whole row stays hidden. -->
+         /api/health.episode matches EP03|rag. EP01 / EP02 / EP04 backends
+         never flip the `data-ep03` flag, so this whole row stays hidden. -->
     <div id="rag-mode-row" class="rag-mode-row" aria-hidden="true" data-ep03-only>
       <span class="rag-mode-label">RAG mode:</span>
       <button id="rag-mode-normal" type="button"
@@ -58,6 +58,40 @@
               class="rag-mode-btn active" data-mode="agentic"
               title="Agentic RAG — PDF + memory + weather + AQI reasoning">
         🧠 Agentic
+      </button>
+    </div>
+
+    <!-- EP04 — Thirukkural Sarcastic Explainer.
+         Kural picker row + method selector. Gated by [data-ep04-only];
+         hidden against EP01 / EP02 / EP03 backends. app.js sets
+         body[data-ep04="1"] when /api/health.episode matches EP04|kural. -->
+    <div id="kural-picker-row" class="kural-picker-row" aria-hidden="true" data-ep04-only>
+      <select id="kural-select" class="kural-select" aria-label="Pick a Thirukkural">
+        <option value="">— Pick a Thirukkural —</option>
+      </select>
+      <button id="kural-random-btn" type="button" class="kural-random-btn"
+              title="Pick a random kural and explain it">
+        🎲 Random
+      </button>
+    </div>
+    <div id="kural-paste-row" class="kural-paste-row" aria-hidden="true" data-ep04-only>
+      <textarea id="kural-paste-area" class="kural-paste-area" rows="2"
+                placeholder="…or paste any Thirukkural (Tamil or English)"
+                aria-label="Paste a custom Thirukkural"></textarea>
+      <button id="kural-paste-btn" type="button" class="kural-paste-btn"
+              title="Explain the pasted kural">
+        ⚡ Explain
+      </button>
+    </div>
+    <div id="method-mode-row" class="method-mode-row" aria-hidden="true" data-ep04-only>
+      <span class="method-mode-label">Method:</span>
+      <button type="button" class="method-mode-btn" data-method="prompt"
+              title="Method 1 — Structured Prompting only">📝 Prompt</button>
+      <button type="button" class="method-mode-btn" data-method="few_shot"
+              title="Method 2 — Few-Shot Learning (needs 👍 history)">📚 Few-Shot</button>
+      <button type="button" class="method-mode-btn active" data-method="all"
+              title="Show Method 1 AND Method 2 side-by-side + collect training data">
+        🔬 All Three
       </button>
     </div>
 
@@ -203,6 +237,27 @@
         <div id="notif-status" class="inline-status" aria-live="polite"></div>
       </section>
 
+      <!-- Training data counter (EP04 — kural_explainer_agent)
+           Method 3 = collect 👍 explanations into an OpenAI fine-tune
+           JSONL. Hidden behind [data-ep04-only] so EP01/EP02/EP03 don't
+           see it. The badge text is populated by ep04.js. -->
+      <section class="settings-section" id="training-section" data-ep04-only>
+        <h3>📊 Method 3 — Fine-Tune Training Data</h3>
+        <p class="hint">Every 👍 explanation gets saved as an OpenAI-format
+          JSONL row. When you have enough, fine-tune on Google AI Studio,
+          OpenAI, or a Colab notebook.</p>
+        <div class="training-row">
+          <span id="training-counter" class="training-counter">📊 0/500 liked</span>
+          <button id="training-download-btn" type="button" class="primary-btn">
+            ⬇️ Download JSONL
+          </button>
+        </div>
+        <p class="privacy-note">The JSONL contains your liked explanations
+          and the system prompts that produced them — no API keys, no
+          personal data. Inspect with <code>jq</code> / <code>cat</code>
+          before uploading anywhere.</p>
+      </section>
+
       <!-- PDFs (EP03 — rag_nutrition_agent)
            Hidden by default via [data-ep03-only]. app.js unhides this
            section when /api/health.episode matches EP03|rag. EP01 / EP02
@@ -310,6 +365,7 @@
   <script src="settings.js"></script>
   <script src="notifications.js"></script>
   <script src="ep03.js"></script>
+  <script src="ep04.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
